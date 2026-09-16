@@ -6,10 +6,6 @@ import os
 from fastapi import FastAPI
 from app.routes import siteroutes, wsroutes, sseroutes, apiroutes
 from fastapi.staticfiles import StaticFiles
-from typing import cast
-
-# setup loggin
-import app.utils
 
 # actual server
 import uvicorn
