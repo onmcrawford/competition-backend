@@ -21,3 +21,4 @@ class StateModel:
     adminStream: AdminStream
     running: bool
     outbox: asyncio.Queue[tuple[str, dict[str, Any]]]
+    users: int

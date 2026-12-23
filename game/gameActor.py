@@ -28,6 +28,7 @@ class GameActor:
         self.adminOutbox = adminOutbox
         self.renewStateEvent = game.renewStateEvent
         self.id = id
+        self.peekName = f"room-{id}"
         self.borderType = getattr(
             self.game,
             "borderType",
@@ -151,27 +152,28 @@ class GameActor:
         self.game.addPlayer(uuid, username)
 
     async def popPlayer(self, uuid: UUID) -> None:
+        logger.info(f"{self.peekName} sent some thing")
         await self.adminOutbox.put(
-            (f"room-{self.id}", {"type": "delPlayer", "data": {"UUID": str(uuid)}})
+            (self.peekName, {"type": "delPlayer", "data": {"UUID": str(uuid)}})
         )
         self.game.popPlayer(uuid)
 
     async def kickPlayer(self, uuid: UUID) -> None:
+        # may want to add info that the player has been kicked, not disconnected or something like that.
         await self.popPlayer(uuid)
 
     async def adminEvents(self) -> None:
         while True:
             # wait for us to have to resend a packet
             await self.renewStateEvent.wait()
+
+            # update the dashboard to correspond to the new state
             await self.adminOutbox.put(
                 ("dashboard", {"type": "update", "data": self.toState()})
             )
-            await self.adminOutbox.put(
-                (
-                    f"room-{self.id}",
-                    {"type": "glassesEvent", "data": self.game.genericState},
-                )
-            )
+
+            # update the "peek" state to correspond to the new state
+            await self.adminOutbox.put((self.peekName, {"type": "update"}))
             self.renewStateEvent.clear()
 
     async def runIo(self) -> None:

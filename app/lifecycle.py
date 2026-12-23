@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
     If you wish to start up with some pre existing state, this would also be the place to do so.
     When testing, it is common to start with something like:
     ```
-    await supervisor._create({"name":"testGame"})
+    await supervisor.create("testGame")
     ```
     Make sure to end all tasks started here as well.
 
@@ -45,31 +45,31 @@ async def lifespan(app: FastAPI):
         maxsize=100
     )
 
-    state.outbox = adminOutbox
+    # state.outbox = adminOutbox
 
     rMgr = RoomManager(outbox, adminOutbox)
-    app.state.rMgr = rMgr
+    state.rMgr = rMgr
 
     cMgr = ConnectionMgr()
-    app.state.cMgr = cMgr
+    state.cMgr = cMgr
 
     supervisor = GameSupervisor(rMgr)
-    app.state.supervisor = supervisor
+    state.supervisor = supervisor
 
     # now we instantiate the sender postoffice!
     sender = Sender(outbox, cMgr)
-    app.state.sender = sender  # TODO: see where this is used, might be redundant
+    state.sender = sender  # TODO: see where this is used, might be redundant
     await sender.start()
 
     # Also instantiate the admin sender postoffice!
     adminStream = AdminStream(adminOutbox, supervisor)
-    app.state.adminStream = adminStream
+    state.adminStream = adminStream
     await adminStream.start()
 
     await supervisor.create("testGame")
     await supervisor.create("uber")
 
-    app.state.users = 0
+    state.users = 0
 
     yield
 

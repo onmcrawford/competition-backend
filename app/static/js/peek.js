@@ -35,7 +35,7 @@ events.onmessage = async (event) => {
         case "delPlayer":
             delete Alpine.store('users')[msg.data.UUID]
             break;
-        case "glassesEvent":
+        case "update":
             let after = msg.data;
             break;
         default:

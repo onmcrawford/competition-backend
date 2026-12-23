@@ -155,9 +155,8 @@ async def roomPlayerOperation(
     # first we parse the incoming message
     if msg.action == "kick":
         # TODO: maybe move the disconnect responsibility to the supervisor
-        await state.cMgr.disconnect(UUID(msg.targetPlayerUUID))
-
         await state.supervisor.kick(roomID, UUID(msg.targetPlayerUUID))
+        await state.cMgr.disconnect(UUID(msg.targetPlayerUUID))
     else:
         raise NotImplementedError
 

@@ -104,9 +104,12 @@ async def websocket_endpoint(ws: WebSocket, roomID: int):
             # print(f"We got data: {data}")
             await room.inbox.put((connectedUser.uuid, data))
     except WebSocketDisconnect:
-        # on disconnect run the manager disconnect hook
-        # delete it from known connections
-        await state.cMgr.disconnect(connectedUser.uuid)
-        # inform room that the user does not exist any longer
-        await room.popPlayer(connectedUser.uuid)
+        try:
+            # on disconnect run the manager disconnect hook
+            # delete it from known connections
+            await state.cMgr.disconnect(connectedUser.uuid)
+            # inform room that the user does not exist any longer
+            await room.popPlayer(connectedUser.uuid)
+        except ValueError, KeyError:
+            pass
         return
