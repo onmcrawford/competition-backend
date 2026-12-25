@@ -22,37 +22,27 @@
             {# <button class="btn btn-info" #}
                     {# @click="console.log('start game')">Start game</button> #}
 <div x-data="{
-    openNotClose: false,
-    startNotStop: true,
-    done: false,
-    action: null
+    get state() { return $store.roomState}
 }">
 
 <div class="flex justify-center">
     <button
         class="btn"
-        :class="'btn-' + (openNotClose ? 'success' : 'info')"
-        @click="updateRoom(openNotClose ? 'close' : 'open'),
-                openNotClose = !openNotClose"
-        x-text="openNotClose ? 'Close' : 'Open'"
-        :disabled="done || !startNotStop"
+        :class="'btn-' + (state === 'closed' ? 'success' : 'info')"
+        @click="updateRoom(state === 'open' ? 'close' : 'open')"
+        x-text="state === 'open' ? 'Close' : 'Open'"
+        :disabled="state !== 'open' && state !== 'closed'"
         x-transition></button>
     <button
         class="btn"
-        :class="'btn-' + (startNotStop ? 'primary' : 'secondary')"
-        @click="updateRoom(startNotStop ? 'start' : 'stop'),
-                !startNotStop && (done = true),
-                startNotStop = !startNotStop,
-                openNotClose = false"
-        x-text="startNotStop ? 'Start' : 'Stop'"
-        :disabled="done"
+        :class="'btn-' + (state !== 'running' ? 'primary' : 'secondary')"
+        @click="updateRoom(state !== 'running' ? 'start' : 'stop')"
+        x-text="state !== 'running' ? 'Start' : 'Stop'"
+        :disabled="state === 'stopped'"
         x-transition></button>
     <button
         class="btn btn-danger"
-        @click="updateRoom('reset'),
-                openNotClose = false,
-                startNotStop = true,
-                done = false;"
+        @click="updateRoom('reset')"
         x-transition>reset</button>
 </div>
 
@@ -111,7 +101,8 @@
 <script>
     window.CSRF_TOKEN = "{{ csrf }}";
     window.roomID = {{ roomID }};
-    window.initialJSON = {{ initialJSON | tojson | safe }};
+    window.initialUserJSON = {{ initialUserJSON | tojson | safe }};
+    window.initialRoomState = "{{ roomState }}";
 </script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 <script src="{{ url_for('static', path='/js/peek.js') }}"></script>

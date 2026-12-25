@@ -6,8 +6,9 @@
 document.addEventListener('alpine:init', () => {
     Alpine.store('users', {
         // like dict unpacking in python, so you can access a card with $store.users.<user UUID>
-        ...(window.initialJSON || {})
+        ...(window.initialUserJSON || {})
     });
+    Alpine.store('roomState', window.initialRoomState);
 });
 
 const events = new EventSource(`/stream/${window.roomID}`);
@@ -25,15 +26,16 @@ events.onmessage = async (event) => {
         return;
     }
 
-    // console.log(msg)
-
     switch (msg.type) {
         case "newPlayer":
             let updateList = msg.data
-            Alpine.store('users')[updateList.UUID] = updateList
+            Alpine.store('users')[updateList.UUID] = updateList;
             break;
         case "delPlayer":
-            delete Alpine.store('users')[msg.data.UUID]
+            delete Alpine.store('users')[msg.data.UUID];
+            break;
+        case "roomState":
+            Alpine.store('roomState', msg.newState);
             break;
         case "update":
             let after = msg.data;
@@ -86,9 +88,9 @@ window.addPlayer = async function addPlayer(playerDescr) {
     playerCard.classList.add(...["player-card", "bg-danger"]);
     playerCard.innerHTML = `
         <h5 class="text-light">${playerDescr}</h5>
-            <p>
-                Coole data over spel
-            </p>
+        <p>
+            Coole data over spel
+        </p>
     `;
 
     cardParent.appendChild(playerCard);

@@ -120,7 +120,8 @@ async def peek(request: Request, roomID: int) -> Response:
             "request": request,
             "csrf": request.session["csrf"],
             "roomID": roomID,
-            "initialJSON": dict(
+            "roomState": state.rMgr.rooms[roomID].game.roomState,
+            "initialUserJSON": dict(
                 [
                     (
                         str(uuid),

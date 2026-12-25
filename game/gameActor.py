@@ -138,6 +138,12 @@ class GameActor:
                 ("dashboard", {"type": "update", "data": self.toState()})
             )
             # not sure what to put here yet
+            self.adminOutbox.put_nowait(
+                (
+                    f"room-{self.id}",
+                    {"type": "roomState", "newState": self.game.roomState},
+                )
+            )
             # self.adminOutbox.put_nowait((f"room-{self.id}", msg))
         except asyncio.QueueFull:
             pass

@@ -84,6 +84,16 @@ async def websocket_endpoint(ws: WebSocket, roomID: int):
         await ws.close()
         return
 
+    # make sure that it is indeed open
+    if room.game.roomState in ["closed", "running", "stopped"]:
+        print(f"client {connectedUser} sent an incorrect JSON registration packet.")
+        # TODO: make this more verbose to explain the room is incorrect
+        await ws.send_json(
+            {"type": "error", "errorType": "Game state doesn't allow joining."}
+        )
+        await ws.close()
+        return
+
     # now we know we have a correct JSON packet so we can start interpreting the connection
     connectedUser.uname(regPacket.name)
     # add this client to the list of players
