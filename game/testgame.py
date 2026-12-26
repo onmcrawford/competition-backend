@@ -92,6 +92,9 @@ class TestGame:
     def reset(self) -> None:
         self.roomState = "closed"
 
+    def getScreen(self) -> list[dict[str, Any]]:
+        return [{"tmp": "unkown"}]
+
     async def parseMessage(self, data: dict[str, Any]) -> dict[str, Any] | None:
         await self._recvQueue.put(data)
         return await self._sendQueue.get()

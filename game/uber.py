@@ -90,6 +90,25 @@ class Uber:
         self.playerNames.pop(uuid)
         self.points.pop(uuid)
 
+    # TODO: make the low-level layout and stuff the responsibility of something more fundemental, so abstract the ID and such out
+    def getScreen(self) -> list[dict[str, Any]]:
+        #     {
+        #         id: 3,
+        #         title: 'Third Card',
+        #         description: 'Third card description.',
+        #         category: 'Testing'
+        #     }
+        screen: list[dict[str, Any]] = []
+        for i, playerID in enumerate(self.UUIDs):
+            card: dict[str, Any] = {
+                "id": i,
+                "title": self.playerNames[playerID],
+                "description": self.points[playerID],
+                "category": "testing",
+            }
+            screen.append(card)
+        return screen
+
     # TODO: un-async this
 
     async def parseMessage(self, data: dict[str, Any]) -> dict[str, Any] | None:

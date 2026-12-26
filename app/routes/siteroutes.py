@@ -114,6 +114,7 @@ async def peek(request: Request, roomID: int) -> Response:
             {"request": request, "msg": "requested room ID does not exist."},
         )
     request.session["csrf"] = generateCsrf()
+    # TODO: unify all of state changes and stuff into a single object to be sent to the client and parsed by the user.
     return templates.TemplateResponse(
         "peek.html",
         {
@@ -121,6 +122,7 @@ async def peek(request: Request, roomID: int) -> Response:
             "csrf": request.session["csrf"],
             "roomID": roomID,
             "roomState": state.rMgr.rooms[roomID].game.roomState,
+            "screenJSON": state.rMgr.rooms[roomID].game.getScreen(),
             "initialUserJSON": dict(
                 [
                     (

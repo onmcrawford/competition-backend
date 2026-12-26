@@ -9,18 +9,24 @@
     <div class="w-75 d-flex flex-column align-items-center">
         <div class="card w-100">
             <div class="card-body position-relative" id="game-view" style="width: 100%; min-height: 70vh; overflow: hidden">
-                <div id="card-container">
+<div class="row g-3" x-data>
+    <template x-for="card in $store.cards.items" :key="card.id">
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title" x-text="card.title"></h5>
+                    <p class="card-text" x-text="card.description"></p>
+                    <span class="badge bg-primary" x-text="card.category"></span>
                 </div>
+            </div>
+        </div>
+    </template>
+</div>
             </div>
         </div>
 
         <div class="mt-3 d-flex gap-2 justify-content-center w-100" x-data>
-            {# for opening #}
-            {# <button class="btn btn-primary" #}
-                    {# @click="console.log('open game')">Open game</button> #}
-            {# for starting #}
-            {# <button class="btn btn-info" #}
-                    {# @click="console.log('start game')">Start game</button> #}
+
 <div x-data="{
     get state() { return $store.roomState}
 }">
@@ -103,6 +109,7 @@
     window.roomID = {{ roomID }};
     window.initialUserJSON = {{ initialUserJSON | tojson | safe }};
     window.initialRoomState = "{{ roomState }}";
+    window.screenJSON = {{ screenJSON | tojson | safe }};
 </script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 <script src="{{ url_for('static', path='/js/peek.js') }}"></script>

@@ -9,6 +9,30 @@ document.addEventListener('alpine:init', () => {
         ...(window.initialUserJSON || {})
     });
     Alpine.store('roomState', window.initialRoomState);
+    Alpine.store('cards', {
+        // items: [
+        //     {
+        //         id: 1,
+        //         title: 'First Card',
+        //         description: 'First card description.',
+        //         category: 'General'
+        //     },
+        //     {
+        //         id: 2,
+        //         title: 'Second Card',
+        //         description: 'Second card description.',
+        //         category: 'Development'
+        //     },
+        //     {
+        //         id: 3,
+        //         title: 'Third Card',
+        //         description: 'Third card description.',
+        //         category: 'Testing'
+        //     }
+        // ]
+        items: window.screenJSON
+    });
+    console.log(window.screenJSON)
 });
 
 const events = new EventSource(`/stream/${window.roomID}`);

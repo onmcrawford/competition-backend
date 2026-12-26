@@ -116,7 +116,7 @@ async def roomStateOperation(
     if roomID not in state.rMgr.rooms:
         raise HTTPException(404, "Requested game does not exist.")
 
-    state.rMgr.rooms[roomID].setGame(operation)
+    state.rMgr.rooms[roomID].setGameState(operation)
 
 
 @router.post("/api/room-{roomID}/playerOperation")
