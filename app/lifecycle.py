@@ -68,7 +68,7 @@ async def lifespan(app: FastAPI):
 
     await supervisor.create("testGame")
     await supervisor.create("uber")
-    rMgr.rooms[2].setGameState("open")
+    rMgr.rooms[2].setRoomState("open")
 
     state.users = 0
 

@@ -12,7 +12,6 @@ class Game(Protocol):
     UUIDs: list[UUID]
     genericState: list[Any]
     playerNames: dict[UUID, str]
-    points: dict[UUID, int]
     name: str
     description: str
     renewStateEvent: asyncio.Event

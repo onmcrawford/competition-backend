@@ -110,7 +110,7 @@ class GameActor:
             "roomState": self._genBadges(),
         }
 
-    def setGameState(
+    def setRoomState(
         self, operation: Literal["start", "stop", "open", "close", "reset"]
     ) -> None:
         # we need to tell both the dashboard and the game that we

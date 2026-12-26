@@ -9,6 +9,7 @@ from game.models import Game
 from game.gameActor import GameActor
 from game.testgame import TestGame
 from game.uber import Uber
+from game.poker import Poker
 
 from random import randint  # pyright: ignore[reportUnusedImport]
 
@@ -26,7 +27,11 @@ class RoomManager:
         # THIS IS BAD
         # THIS IS BAD
         # maybe a .name?
-        self.games: dict[str, type[Game]] = {"testGame": TestGame, "uber": Uber}
+        self.games: dict[str, type[Game]] = {
+            "testGame": TestGame,
+            "uber": Uber,
+            "poker": Poker,
+        }
 
     async def create(self, game: str) -> int | None:
         # room_id = randint(10000, 99999)
