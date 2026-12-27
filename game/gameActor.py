@@ -27,6 +27,7 @@ class GameActor:
         self.outbox = outbox
         self.adminOutbox = adminOutbox
         self.renewStateEvent = game.renewStateEvent
+        self.nextTurnEvent = game.nextTurnEvent
         self.id = id
         self.peekName = f"room-{id}"
         self.borderType = getattr(
@@ -54,17 +55,25 @@ class GameActor:
 
     async def start(self) -> None:
         # init general message io
-        self._ioTask = asyncio.create_task(self.runIo())
-        self._ioTask.add_done_callback(log_async_error)
+        self._inputTask = asyncio.create_task(self.runInput())
+        self._inputTask.add_done_callback(log_async_error)
+        self._outputTask = asyncio.create_task(self.runOutput())
+        self._outputTask.add_done_callback(log_async_error)
         # init other IO
         self._adminTask = asyncio.create_task(self.adminEvents())
         self._adminTask.add_done_callback(log_async_error)
 
     async def stop(self) -> None:
-        if self._ioTask:
-            self._ioTask.cancel()
+        if self._inputTask:
+            self._inputTask.cancel()
             try:
-                await self._ioTask
+                await self._inputTask
+            except asyncio.CancelledError:
+                pass
+        if self._outputTask:
+            self._outputTask.cancel()
+            try:
+                await self._outputTask
             except asyncio.CancelledError:
                 pass
 
@@ -124,6 +133,7 @@ class GameActor:
         # eval(f"self.game.{operation}()")
         match operation:
             case "start":
+                logger.info(f"started game {self.game.name}, id: {self.id}")
                 self.game.start()
             case "stop":
                 self.game.stop()
@@ -182,40 +192,26 @@ class GameActor:
             await self.adminOutbox.put((self.peekName, {"type": "update"}))
             self.renewStateEvent.clear()
 
-    async def runIo(self) -> None:
-        oldturn = 0
+    async def runOutput(self) -> None:
         while True:
-            # TODO: make this depend on other factors!
-            if self.game.turnNr != oldturn:
-                oldturn = self.game.turnNr
-                await asyncio.sleep(2)
-            else:
-                await asyncio.sleep(0.1)
+            await self.nextTurnEvent.wait()
+            # clear before awaiting anything else, so a new set() isn't lost
+            self.nextTurnEvent.clear()
+            await self.outbox.put(
+                (
+                    self.game.turnUUID(),
+                    {"type": "turn", "state": self.game.genericState},
+                )
+            )
 
-            # print(self.game.points)
-            # print(self.game.playerNames)
-            if len(self.game.UUIDs) < self.game.minPlayers:
-                # print(f"{self.game.__str__()}: skipped. {len(self.game.UUIDs)} / 2")
+    async def runInput(self) -> None:
+        while True:
+            sender, msg = await self.inbox.get()
+            # check at receive time whose turn it is
+            if self.game.roomState != "running" or sender != self.game.turnUUID():
+                logger.info(f"Got irrelevant info from {sender}")
                 continue
 
-            # the client object who's turn it is
-            sentTo = self.game.turnUUID()
-            # tell client it is his turn
-            await self.outbox.put(
-                (sentTo, {"type": "turn", "state": self.game.genericState})
-            )
-            while True:
-                while True:
-                    # until we get the message we want
-                    sender, msg = await self.inbox.get()
-                    # print(f"{sentTo}: Got {sender}, {msg}")
-                    if sender == sentTo:
-                        break
-
-                resp = await self.game.parseMessage(msg)
-
-                if resp is None:
-                    break
-
-                # thus it is a dict, game.parseMessage(dict) -> dict | None
+            resp = await self.game.parseMessage(msg)
+            if resp is not None:
                 await self.outbox.put((sender, resp))

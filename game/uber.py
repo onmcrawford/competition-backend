@@ -20,9 +20,13 @@ class fillMessage(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 
+# TODO: with the update to an event prompting the next turn to occur, uber is broken. nextTurnEvent needs to be set somewhere before this occurs.
+
+
 class Uber:
     def __init__(self):
         self.minPlayers: int = 1
+        self.maxPlayers: int = 10
         self.UUIDs: list[UUID] = []
         self._glasses = [0, 0, 0, 0, 0, 0]
         self.genericState: list[Any] = self._glasses
@@ -30,7 +34,8 @@ class Uber:
         self.points: dict[UUID, int] = {}
         self.name: str = "uber"
         self.description: str = "tmp"
-        self.renewStateEvent: asyncio.Event = asyncio.Event()
+        self.renewStateEvent = asyncio.Event()
+        self.nextTurnEvent = asyncio.Event()
         self.roomState: Literal["open", "closed", "running", "stopped"]
         self.optOutPenalty = 300
 
@@ -117,7 +122,7 @@ class Uber:
 
     async def _gameLoop(self) -> None:
         # main game loop
-        while 1:
+        while True:
             data = await self._recvQueue.get()
             msg = moveMessage.model_validate(data)
             match msg.choice:

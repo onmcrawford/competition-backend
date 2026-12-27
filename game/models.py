@@ -5,16 +5,20 @@ from typing import Any, Protocol, runtime_checkable, Literal
 from uuid import UUID
 import asyncio
 
+# TODO: get rid of generic state and replace with some sort of getter
+
 
 @runtime_checkable
 class Game(Protocol):
     minPlayers: int = 2
+    maxPlayers: int = 10
     UUIDs: list[UUID]
     genericState: list[Any]
     playerNames: dict[UUID, str]
     name: str
     description: str
     renewStateEvent: asyncio.Event
+    nextTurnEvent: asyncio.Event
     turnNr: int
     roomState: Literal["open", "closed", "running", "stopped"]
 

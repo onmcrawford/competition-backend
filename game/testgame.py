@@ -35,6 +35,7 @@ class TestGame:
             And some other business
         """
         self.minPlayers = 2
+        self.maxPlayers: int = 10
 
         self.glasses = [0, 0, 0, 0, 0, 0]
         self.genericState = self.glasses
@@ -51,6 +52,7 @@ class TestGame:
         self._recvQueue: asyncio.Queue[dict[Any, Any]] = asyncio.Queue()
         # bit of an ugly hack, but it will work
         self.renewStateEvent = asyncio.Event()
+        self.nextTurnEvent = asyncio.Event()
 
     def getState(self) -> dict[Any, Any]:
         return {}
