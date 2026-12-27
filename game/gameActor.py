@@ -46,9 +46,9 @@ class GameActor:
                 ]
             ),
         )
-        self._ioTask: asyncio.Task[None] | None = None
+        self._inputTask: asyncio.Task[None] | None = None
+        self._outputTask: asyncio.Task[None] | None = None
         self._adminTask: asyncio.Task[None] | None = None
-        self._gameTask: asyncio.Task[None] | None = None
         # we want to make sure that the game can not be joined on init,
         # so we enforce an initial closed state
         self.game.roomState = "closed"
@@ -182,6 +182,7 @@ class GameActor:
         while True:
             # wait for us to have to resend a packet
             await self.renewStateEvent.wait()
+            self.renewStateEvent.clear()
 
             # update the dashboard to correspond to the new state
             await self.adminOutbox.put(
@@ -189,8 +190,10 @@ class GameActor:
             )
 
             # update the "peek" state to correspond to the new state
-            await self.adminOutbox.put((self.peekName, {"type": "update"}))
-            self.renewStateEvent.clear()
+            await self.adminOutbox.put(
+                (self.peekName, {"type": "update", "data": self.game.getScreen()})
+            )
+            # also send the new screen for the peek
 
     async def runOutput(self) -> None:
         while True:
@@ -200,7 +203,10 @@ class GameActor:
             await self.outbox.put(
                 (
                     self.game.turnUUID(),
-                    {"type": "turn", "state": self.game.genericState},
+                    {
+                        "type": "turn",
+                        "state": self.game.getStateForPlayers(self.game.turnUUID()),
+                    },
                 )
             )
 

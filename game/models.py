@@ -13,7 +13,6 @@ class Game(Protocol):
     minPlayers: int = 2
     maxPlayers: int = 10
     UUIDs: list[UUID]
-    genericState: list[Any]
     playerNames: dict[UUID, str]
     name: str
     description: str
@@ -33,6 +32,9 @@ class Game(Protocol):
         6. stop(), the game is over but its data still exists and may be examined
         7. parent kills the game
     """
+
+    def getStateForPlayers(self, player: UUID) -> dict[str, Any]:
+        return {}
 
     # TODO: make all dict[Any, Any] more explicit and constrained
     def getState(self) -> dict[Any, Any]:

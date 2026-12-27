@@ -12,11 +12,13 @@
 <div class="row g-3" x-data>
     <template x-for="card in $store.cards.items" :key="card.id">
         <div class="col-md-4">
-            <div class="card h-100">
+            <div class="card h-100" :class="'border-' + card.borderstyle">
                 <div class="card-body">
                     <h5 class="card-title" x-text="card.title"></h5>
-                    <p class="card-text" x-text="card.description"></p>
-                    <span class="badge bg-primary" x-text="card.category"></span>
+                    <p class="card-text" x-html="card.description"></p>
+                    <template x-for="badge in card.badges">
+                    <span class="badge" :class="'bg-' + badge.type" x-text="badge.text"></span>
+                    </template>
                 </div>
             </div>
         </div>

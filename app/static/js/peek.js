@@ -62,7 +62,8 @@ events.onmessage = async (event) => {
             Alpine.store('roomState', msg.newState);
             break;
         case "update":
-            let after = msg.data;
+            after = msg.data;
+            Alpine.store('cards').items = msg.data;
             break;
         default:
             return;
