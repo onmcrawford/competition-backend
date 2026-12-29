@@ -30,7 +30,35 @@ class Message(BaseModel):
 
 # TODO:
 # - All in
+# - Same score, tie
 # - make new list of active, i.e. non bust players
+# - fix player and playerID inconsistent naming
+# - init attributes to None
+# - make all class attributes an SQL thing
+
+
+def cardToUnicode(card: str) -> str:
+    """Turns card into an html representation
+
+    Args:
+        card (str): Suit followed by rank, like "D4" or "SK"
+
+    Returns:
+        str: icon wrapped in span tag representing the colour
+    """
+    offsets: dict[str, int] = dict(
+        zip("A 2 3 4 5 6 7 8 9 10 J Q K".split(), [*range(1, 12), 13, 14])
+    )
+    # Spades, Hearts, Diamonds, Clubs
+    suit = "SHDC".index(card[0])
+    suitColours = (
+        "card-suit black",
+        "card-suit red",
+        "card-suit red",
+        "card-suit black",
+    )
+    icon = chr(0x1F0A0 + suit * 16 + offsets[card[1:]])
+    return f"<span class='{suitColours[suit]}'>{icon}</span>"
 
 
 def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
@@ -58,14 +86,14 @@ def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
                 (ace[0], "K") in cards
                 and (ace[0], "Q") in cards
                 and (ace[0], "J") in cards
-                and (ace[0], "1", "0") in cards
+                and (ace[0], "10") in cards
             ):
                 return True
         return False
 
     def straightFlush() -> bool:
         # find if a flush can be found and if a straight can be found
-        if not straight() and flush():
+        if straight() and flush():
             return flush()  # call this as last so that flush sets precedence
         return False
 
@@ -74,7 +102,10 @@ def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
         for rank in rankHistogram:
             if rankHistogram[rank] == 4:
                 nonlocal precedence
-                precedence = ranks.index(rank)
+                kicker = max(
+                    (ranks.index(c[1]) for c in cards if c[1] != rank), default=0
+                )
+                precedence = ranks.index(rank) * 15 + kicker
                 return True
         return False
 
@@ -84,8 +115,12 @@ def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
         doubleRank = None
         for rank in rankHistogram:
             if rankHistogram[rank] == 3:
+                if tripleRank is not None:
+                    doubleRank = tripleRank
                 tripleRank = ranks.index(rank)
-            if rankHistogram[rank] == 2:
+            if rankHistogram[rank] == 2 or (
+                rankHistogram[rank] == 3 and ranks.index(rank) != tripleRank
+            ):
                 doubleRank = ranks.index(rank)
         if doubleRank is not None and tripleRank is not None:
             nonlocal precedence
@@ -102,7 +137,7 @@ def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
             if len(suitCards) >= 5:
                 highestFive = sorted(suitCards, reverse=True)
                 nonlocal precedence
-                precedence = sum(1 << (rank - 2) for rank in highestFive)
+                precedence = sum(1 << rank for rank in highestFive[:5])
                 return True
         return False
 
@@ -145,7 +180,8 @@ def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
             reverse=True,
         )
 
-        precedence = tripleRank * 225 + kickers[0] * 15 + kickers[1]
+        first, second = (kickers + [0, 0])[:2]
+        precedence = tripleRank * 225 + first * 15 + second
 
         return True
 
@@ -167,9 +203,12 @@ def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
         highPair, lowPair = pairs[:2]
 
         kicker = max(
-            ranks.index(card[1])
-            for card in cards
-            if ranks.index(card[1]) not in (highPair, lowPair)
+            (
+                ranks.index(card[1])
+                for card in cards
+                if ranks.index(card[1]) not in (highPair, lowPair)
+            ),
+            default=0,
         )
 
         precedence = highPair * 225 + lowPair * 15 + kicker
@@ -178,40 +217,25 @@ def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
 
     def pair() -> bool:
         nonlocal precedence
-
-        pairs = [
-            ranks.index(rank) for rank, count in rankHistogram.items() if count >= 2
-        ]
+        pairs = [ranks.index(r) for r, count in rankHistogram.items() if count >= 2]
         if not pairs:
             return False
 
         pairRank = max(pairs)
         kickers = sorted(
-            [
+            (
                 ranks.index(card[1])
                 for card in cards
                 if ranks.index(card[1]) != pairRank
-            ],
+            ),
             reverse=True,
         )[:3]
+        kickers += [0] * (3 - len(kickers))
 
-        # There are 220 possible combinations of three kickers
-        # for any particular pair rank.
-        possibleKickers = [
-            (a, b, c)
-            for a in range(13)
-            for b in range(a + 1, 13)
-            for c in range(b + 1, 13)
-            if pairRank not in (a, b, c)
-        ]
-        sortedKickers = sorted(kickers)
-        kickerTuple: tuple[int, int, int] = (
-            sortedKickers[0],
-            sortedKickers[1],
-            sortedKickers[2],
+        precedence = (
+            pairRank * 14**3 + kickers[0] * 14**2 + kickers[1] * 14 + kickers[2]
         )
-        kickerIndex = possibleKickers.index(kickerTuple)
-        precedence = pairRank * 220 + kickerIndex
+
         return True
 
     if royalFlush():
@@ -222,7 +246,7 @@ def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
         category = "Straight Flush"
     elif fourOfAKind():
         value = 70000
-        category = "Straight Flush"
+        category = "Four of a Kind"
     elif fullHouse():
         category = "Full House"
         value = 60000
@@ -244,6 +268,10 @@ def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
     else:
         category = "High Card"
         value = 00000
+        precedence = sum(
+            1 << r
+            for r in sorted((ranks.index(c[1]) for c in cards), reverse=True)[:5]
+        )
     return ((value + precedence), category)
 
 
@@ -279,13 +307,13 @@ class Poker:
         ]  # DA, D2, D3, ...
         self.hands: dict[UUID, tuple[str, str] | None] = {}
 
-        self.communityCards: list[str] = []
         self.bank: dict[UUID, int] = {}
         self.bets: dict[UUID, int] = {}
         self.phase: Literal["betting"]
         self.genericState: list[str] = []  # generic state is community cards
         self.actionsOwed: set[UUID] = set()
         self.allInPlayers: set[UUID] = set()
+        self.winnings: dict[UUID, int] | None = None
 
         self.currentDealer: UUID
         self.playerCycle: deque[UUID]
@@ -295,7 +323,9 @@ class Poker:
         self._smallBlindID: UUID | None = None
         self._bigBlindID: UUID | None = None
 
-        self._winnerID: UUID | None = None
+        self._finalHands: list[tuple[int, str, UUID]] | None = (
+            None  # sorted in order of highest to lowest score
+        )
 
     def getState(self) -> dict[Any, Any]:
         return {
@@ -313,6 +343,7 @@ class Poker:
         self.bank[uuid] = 500
         self.bets[uuid] = 0
         self.hands[uuid] = None
+        self.renewStateEvent.set()
 
     def popPlayer(self, uuid: UUID) -> None:
         self.UUIDs.remove(uuid)
@@ -361,18 +392,41 @@ class Poker:
 
     def reset(self) -> None:
         self.roomState = "closed"
+        self.hands = {uuid: None for uuid in self.UUIDs}
+
+        self.bank = {uuid: 500 for uuid in self.UUIDs}
+        self.bets = {uuid: 0 for uuid in self.UUIDs}
+        self.genericState = []
+        self.actionsOwed = set()
+        self.allInPlayers = set()
+
+        self._smallBlindID = None
+        self._bigBlindID = None
+
+        self._finalHands = None
+        self.winnings = None
+
+        del self.playerCycle
+        del self.currentDealer
+
+        self.renewStateEvent.set()
 
     def getScreen(self) -> list[dict[str, Any]]:
         screen: list[dict[str, Any]] = []
         # put in general info
+        cardsAsStrings = ""
+        for i in range(5):
+            if i < len(self.genericState):
+                cardsAsStrings += cardToUnicode(self.genericState[i])
+            else:
+                cardsAsStrings += "<span class='card-suit mystery'>\U0001f0a0</span>"
+        cardsAsStrings = "<span class='card-hand'>" + cardsAsStrings + "</span>"
         screen.append(
             {
                 "id": 0,
                 "title": "total",
                 "description": (
-                    f"bets: {sum(self.bets.values())}"
-                    if self._winnerID is None
-                    else 0
+                    f"bets: {sum(self.bets.values())}<br>{cardsAsStrings}"
                 ),
                 "category": "testing",
                 "borderstyle": "danger",
@@ -389,26 +443,44 @@ class Poker:
                 badges.append({"type": "warning", "text": "Small Blind"})
             if playerID == self._bigBlindID:
                 badges.append({"type": "danger", "text": "Big Blind"})
+            if self._finalHands is not None:
+                finalHandsAsDict = {u: (v, s) for v, s, u in self._finalHands}
+                if playerID in finalHandsAsDict:
+                    badges.append(
+                        {"type": "accent", "text": finalHandsAsDict[playerID][1]}
+                    )
+
             ### Border
             # check to see if this is sufficient to guarantee that playerCycle[0] exists
             border = "secondary"
             if (
-                hasattr(self, "playerCycle")
-                and playerID == self.playerCycle[-1]
-                and self._winnerID is None
+                hasattr(self, "playerCycle") and playerID == self.playerCycle[-1]
             ):  # if it is this players turn and there is no winner yet
                 border = "primary"
             if hasattr(self, "playerCycle") and playerID not in self.playerCycle:
                 border = "dark"
                 badges.append({"type": "light", "text": "Folded"})
-            if playerID == self._winnerID:  # if this player has won
+            if (
+                self._finalHands is not None and playerID == self._finalHands[0][2]
+            ):  # if this player has won
                 border = "success"
             ### Text
             description = (
                 f"bank: {self.bank[playerID]}<br>bet: {self.bets[playerID]}"
             )
-            if self._winnerID is not None and playerID == self._winnerID:
-                description += f"<br> Earnings: {sum(self.bets.values())}"
+            if playerID in self.hands:
+                hand = self.hands[playerID]
+                if hand is not None:
+                    description += (
+                        "<br>"
+                        + "<span class='card-hand'>"
+                        + " ".join([cardToUnicode(hand[0]), cardToUnicode(hand[1])])
+                        + "</span>"
+                    )
+            if self._finalHands is not None and self.winnings is not None:
+                finalHandsAsDict = {u: (v, s) for v, s, u in self._finalHands}
+                if playerID in self.winnings:
+                    description += f"<p class='lead'>{self.winnings[playerID]}</p>"
 
             card: dict[str, Any] = {
                 "id": i + 1,
@@ -430,13 +502,14 @@ class Poker:
             # reset the players
             self.playerCycle = deque(self.bank.keys())
             self.playerCycle.rotate(-self.playerCycle.index(self.currentDealer))
-            self._winnerID = None
+            self._finalHands = None
+            self.winnings = None
             self._shuffle()
 
             # first betting round
             await self._blinds()
             self.renewStateEvent.set()
-            await asyncio.sleep(2)
+            await asyncio.sleep(0.2)
             assert self._bigBlindID is not None
             await self._singleRound(self._bigBlindID)
 
@@ -454,14 +527,20 @@ class Poker:
             self.genericState.append(self.deck.get())
             await self._singleRound(self.currentDealer)
 
-            # TODO: actually decide the winner
-            self._winnerID = random.choice(self.UUIDs)
+            # decide the winner
+            self._finalHands = sorted(
+                self._findWinner(), key=lambda x: x[0], reverse=True
+            )
             self.renewStateEvent.set()
-            await asyncio.sleep(2)
+            await asyncio.sleep(3)
             # dish out the chips
-            self.bank[self._winnerID] += sum(self.bets.values())
+            self.winnings = self._awardWinnigs(self._finalHands)
+            for win in self.winnings.items():
+                self.bets[win[0]] = 0  # set the bets back to zero
+                self.bank[win[0]] += win[1]  # add winnings to player
+
             # give a moment to wait
-            await asyncio.sleep(2)
+            await asyncio.sleep(3)
             self.renewStateEvent.set()
             # TODO: wait for a signal from admin dashboard
 
@@ -475,8 +554,6 @@ class Poker:
         while startPlayer not in self.playerCycle:
             startPlayer = seats[(seats.index(startPlayer) + 1) % len(seats)]
         self.playerCycle.rotate(-self.playerCycle.index(startPlayer))
-
-        print(self.playerNames[startPlayer])
 
         # at the start of the round, all players in the game owe a move
         self.actionsOwed = set(self.playerCycle) - self.allInPlayers
@@ -529,13 +606,12 @@ class Poker:
             )
             # Only here the turn is *over*
             self.renewStateEvent.set()
-            await asyncio.sleep(1)
+            await asyncio.sleep(0.2)
             self.turnNr += 1
             if choice != "fold":
                 self.playerCycle.rotate(-1)
 
     def _shuffle(self):
-        self.communityCards = []
         self.genericState = []  # generic state is community cards
 
         # advance the dealer by one
@@ -666,12 +742,38 @@ class Poker:
         await self._raise(bankAmount)
         # TODO: check if this makes sense
         self.playerCycle.popleft()
+        self.allInPlayers.add(self.playerCycle[0])
 
-    async def _findWinner(self):
-        for hand in self.hands.values():
+    def _findWinner(self) -> list[tuple[int, str, UUID]]:
+        scores: list[tuple[int, str, UUID]] = []
+        for player in self.hands:
+            hand = self.hands[player]
             if hand is None:
                 continue
-            _rankHand(hand, self.communityCards)
+            scores.append((*_rankHand(hand, self.genericState), player))
+        return scores
+
+    def _awardWinnigs(self, hands: list[tuple[int, str, UUID]]) -> dict[UUID, int]:
+        winnings: dict[UUID, int] = {}
+        bets = self.bets.copy()
+        for nthBestHand in hands:
+            playerID = nthBestHand[2]
+            playerBet = bets[playerID]
+            # if he went all in, he does not get everything, only up to his bet from all players
+            payout = 0
+            for bet in tuple(bets.items()):
+                awardOfBet = min(
+                    playerBet, bet[1]
+                )  # how much is owed to the player from a bet
+                bets[bet[0]] -= awardOfBet  # deduct from their bet
+                payout += awardOfBet  # add to payout
+            winnings[nthBestHand[2]] = payout
+
+        if sum(bets.values()) > 0:
+            raise PokerError(
+                "Bets remained in the pot, though all players have had their payout."
+            )
+        return winnings
 
 
 # compile time verification

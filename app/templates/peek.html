@@ -17,7 +17,7 @@
                     <h5 class="card-title" x-text="card.title"></h5>
                     <p class="card-text" x-html="card.description"></p>
                     <template x-for="badge in card.badges">
-                    <span class="badge" :class="'bg-' + badge.type" x-text="badge.text"></span>
+                    <span class="badge" :class="'bg-' + badge.type" x-text="badge.text" x-transition.opacity.duration.300ms></span>
                     </template>
                 </div>
             </div>
