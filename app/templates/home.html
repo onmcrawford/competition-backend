@@ -43,7 +43,7 @@
                     {# title of the card #}
                     <div class="card-header">
                         {# how many players are connected #}
-                        <span x-text="cardJSON.playerNr + '/' + cardJSON.minPlayers"></span>
+                        <span x-text="cardJSON.playerNr + '/' + cardJSON.maxPlayers"></span>
 
                         {# the badges next to the title #}
                         <template x-for="badge in cardJSON.roomState">
@@ -51,6 +51,7 @@
                                     x-text="badge.msg"
                                     :class="'bg-' + badge.type"></span>
                         </template>
+                        <p x-show="cardJSON.playerNr < cardJSON.minPlayers" class="text-danger">Need at least <span x-text="cardJSON.minPlayers"></span> to start!</p>
                     </div>
 
                     {# killing the game #}

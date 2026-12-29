@@ -66,9 +66,11 @@ async def lifespan(app: FastAPI):
     state.adminStream = adminStream
     await adminStream.start()
 
-    await supervisor.create("testGame")
-    await supervisor.create("uber")
-    await supervisor.create("poker")
+    # await supervisor.create("testGame")
+    # await supervisor.create("uber")
+    await supervisor.create("poker", waitForSignals=True)
+    await supervisor.create("poker", waitForSignals=True)
+    await supervisor.create("poker", waitForSignals=True)
     rMgr.rooms[3].setRoomState("open")
 
     state.users = 0

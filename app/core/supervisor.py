@@ -22,13 +22,13 @@ class GameSupervisor:
         # logger.info(f"{state} with hash {computeJSONHash(state)}")
         return computeJSONHash(state)
 
-    async def create(self, gameName: str) -> None:
+    async def create(self, gameName: str, **kwargs: bool) -> None:
         """
         On a create request, we tell the room manager to create a
         room of a type specified in the request
         """
 
-        roomID = await self._rMgr.create(gameName)
+        roomID = await self._rMgr.create(gameName, **kwargs)
         if roomID is None:
             return  # TODO: do some better error handling here
 

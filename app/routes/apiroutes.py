@@ -3,6 +3,8 @@
 
 from typing import Literal, cast
 from uuid import UUID
+import asyncio
+import logging
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
@@ -15,6 +17,7 @@ from app.models.datastructs import StateModel
 from app.models.verify import DashCreateMsg, DashRoomPlayerOperation
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.post("/api/room-{roomID}/delRoom")
@@ -159,6 +162,42 @@ async def roomPlayerOperation(
         await state.cMgr.disconnect(UUID(msg.targetPlayerUUID))
     else:
         raise NotImplementedError
+
+
+@router.post("/api/room-{roomID}/continueSignal")
+async def roomContinueSignal(request: Request, roomID: int):
+    """POST API endpoint for setting the asyncio event where a game waits for a signal
+
+    Note that this implementation is not secure and should not really be implemented.
+    This is a temporary endpoint used only on trusted networks
+
+    Args:
+        request (Request): The request object describing the app and client
+        roomID (int): The room to which the request pertains
+
+    Raises:
+        404 (HTTPException): If requested room does not exist
+        404 (HTTPException): If the game does not support the signal
+    """
+    state = cast(StateModel, request.app.state)
+
+    if roomID not in state.rMgr.rooms:
+        raise HTTPException(404, "Requested game does not exist.")
+
+    # see if the room has the flag for allowing these requests set
+    if not state.rMgr.rooms[roomID].game.waitForSignals:
+        raise HTTPException(404, "Requested game does support relevant signal")
+
+    # now set the signal. Since the flag is set, we can safely assume it does exist
+    event: asyncio.Event | None = getattr(
+        state.rMgr.rooms[roomID].game, "continueEvent", None
+    )
+    if event is None:
+        raise HTTPException(404, "Requested game does support relevant signal")
+
+    # now we know it exist, just set it
+    logger.info("continued")
+    event.set()
 
 
 # to allow anyone to see the icon, not that important

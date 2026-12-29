@@ -20,6 +20,7 @@ class Game(Protocol):
     nextTurnEvent: asyncio.Event
     turnNr: int
     roomState: Literal["open", "closed", "running", "stopped"]
+    waitForSignals: bool
 
     """Game order
 
@@ -32,6 +33,8 @@ class Game(Protocol):
         6. stop(), the game is over but its data still exists and may be examined
         7. parent kills the game
     """
+
+    def __init__(self, **kwargs: bool): ...
 
     def getStateForPlayers(self, player: UUID) -> dict[str, Any]:
         return {}

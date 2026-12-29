@@ -33,7 +33,7 @@ class RoomManager:
             "poker": Poker,
         }
 
-    async def create(self, game: str) -> int | None:
+    async def create(self, game: str, **kwargs: bool) -> int | None:
         # room_id = randint(10000, 99999)
         if game not in self.games.keys():
             # maybe should be raise ?
@@ -53,7 +53,7 @@ class RoomManager:
         print(f"\033[1;32mINFO:\t\033[0m  Instantiated {game} at {roomID}")
         inbox: asyncio.Queue[tuple[UUID, dict[str, Any]]] = asyncio.Queue()
         actor = GameActor(
-            self.games[game](), roomID, inbox, self.outbox, self.adminOutbox
+            self.games[game](**kwargs), roomID, inbox, self.outbox, self.adminOutbox
         )
         self.rooms[roomID] = actor
         await actor.start()

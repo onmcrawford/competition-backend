@@ -276,7 +276,7 @@ def _rankHand(hand: tuple[str, str], community: list[str]) -> tuple[int, str]:
 
 
 class Poker:
-    def __init__(self) -> None:
+    def __init__(self, **kwargs: bool) -> None:
         ### generic info
         self.name = "Poker"
         self.description = f"""
@@ -294,9 +294,13 @@ class Poker:
         self._task: asyncio.Task[None] | None = None
         self._sendQueue: asyncio.Queue[dict[Any, Any] | None] = asyncio.Queue()
         self._recvQueue: asyncio.Queue[dict[Any, Any]] = asyncio.Queue()
+
         # bit of an ugly hack, but it will work
         self.renewStateEvent = asyncio.Event()
         self.nextTurnEvent = asyncio.Event()
+        self.waitForSignals: bool = kwargs.get("waitForSignals", False)
+        if self.waitForSignals:
+            self.continueEvent = asyncio.Event()
 
         ### game specific info
         self.deck: LifoQueue[str] = LifoQueue()
@@ -532,7 +536,10 @@ class Poker:
                 self._findWinner(), key=lambda x: x[0], reverse=True
             )
             self.renewStateEvent.set()
-            await asyncio.sleep(3)
+            await asyncio.sleep(1)
+            if self.waitForSignals:
+                await self.continueEvent.wait()
+                self.continueEvent.clear()
             # dish out the chips
             self.winnings = self._awardWinnigs(self._finalHands)
             for win in self.winnings.items():
@@ -540,8 +547,11 @@ class Poker:
                 self.bank[win[0]] += win[1]  # add winnings to player
 
             # give a moment to wait
-            await asyncio.sleep(3)
             self.renewStateEvent.set()
+            await asyncio.sleep(3)
+            if self.waitForSignals:
+                await self.continueEvent.wait()
+                self.continueEvent.clear()
             # TODO: wait for a signal from admin dashboard
 
     async def _singleRound(self, after: UUID) -> None:
@@ -607,6 +617,9 @@ class Poker:
             # Only here the turn is *over*
             self.renewStateEvent.set()
             await asyncio.sleep(0.2)
+            if self.waitForSignals:
+                await self.continueEvent.wait()
+                self.continueEvent.clear()
             self.turnNr += 1
             if choice != "fold":
                 self.playerCycle.rotate(-1)

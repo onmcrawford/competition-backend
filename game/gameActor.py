@@ -111,6 +111,7 @@ class GameActor:
         return {
             "playerNr": len(self.game.UUIDs),
             "minPlayers": self.game.minPlayers,
+            "maxPlayers": self.game.maxPlayers,
             "title": self.game.name,
             "id": self.id,
             "gameState": self.game.getState(),
