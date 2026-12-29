@@ -198,6 +198,8 @@ async def roomContinueSignal(request: Request, roomID: int):
     # now we know it exist, just set it
     logger.info("continued")
     event.set()
+    await asyncio.sleep(1)
+    event.clear()
 
 
 # to allow anyone to see the icon, not that important

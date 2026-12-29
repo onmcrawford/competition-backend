@@ -105,18 +105,3 @@ window.kickPlayer = async function kickPlayer(UUID) {
         warn("Reloading the page will probably fix the issue. If not, contact maintainer.", "Invalid request")
     }
 }
-
-window.addPlayer = async function addPlayer(playerDescr) {
-    const cardParent = document.getElementById("card-container");
-
-    const playerCard = document.createElement("div");
-    playerCard.classList.add(...["player-card", "bg-danger"]);
-    playerCard.innerHTML = `
-        <h5 class="text-light">${playerDescr}</h5>
-        <p>
-            Coole data over spel
-        </p>
-    `;
-
-    cardParent.appendChild(playerCard);
-}

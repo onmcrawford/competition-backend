@@ -35,6 +35,8 @@ class Message(BaseModel):
 # - fix player and playerID inconsistent naming
 # - init attributes to None
 # - make all class attributes an SQL thing
+# - del sometimes try to delete something that doesn't exist (playerCycle?)
+# - let kicking someone renew the state
 
 
 def cardToUnicode(card: str) -> str:
@@ -294,6 +296,7 @@ class Poker:
         self._task: asyncio.Task[None] | None = None
         self._sendQueue: asyncio.Queue[dict[Any, Any] | None] = asyncio.Queue()
         self._recvQueue: asyncio.Queue[dict[Any, Any]] = asyncio.Queue()
+        self.notices: deque[str] = deque(maxlen=10)
 
         # bit of an ugly hack, but it will work
         self.renewStateEvent = asyncio.Event()
@@ -355,8 +358,9 @@ class Poker:
         self.bank.pop(uuid)
         self.bets.pop(uuid)
         self.hands.pop(uuid)
-        if uuid in self.playerCycle:
-            self.playerCycle.remove(uuid)
+        if hasattr(self, "playerCycle"):
+            if uuid in self.playerCycle:
+                self.playerCycle.remove(uuid)
 
     def turnUUID(self) -> UUID:
         return self.playerCycle[0]
@@ -408,6 +412,9 @@ class Poker:
         self._bigBlindID = None
 
         self._finalHands = None
+
+        self.notices.clear()
+
         self.winnings = None
 
         del self.playerCycle
@@ -437,6 +444,9 @@ class Poker:
             }
         )
 
+        for notice in reversed(self.notices):
+            screen[0]["description"] += f"<br>{notice}"
+
         # small blind playerID, which is the next player over from the dealer
         for i, playerID in enumerate(self.bank.keys()):
             ### Badges
@@ -458,7 +468,9 @@ class Poker:
             # check to see if this is sufficient to guarantee that playerCycle[0] exists
             border = "secondary"
             if (
-                hasattr(self, "playerCycle") and playerID == self.playerCycle[-1]
+                self._finalHands is None
+                and getattr(self, "playerCycle", None)
+                and playerID == self.playerCycle[0]
             ):  # if it is this players turn and there is no winner yet
                 border = "primary"
             if hasattr(self, "playerCycle") and playerID not in self.playerCycle:
@@ -488,6 +500,7 @@ class Poker:
 
             card: dict[str, Any] = {
                 "id": i + 1,
+                "number": list(self.bank).index(playerID) + 1,
                 "title": self.playerNames[playerID],
                 "description": description,
                 "badges": badges,
@@ -497,6 +510,7 @@ class Poker:
         return screen
 
     async def parseMessage(self, data: dict[str, Any]) -> dict[str, Any] | None:
+        logger.info("Received move: %s", data)
         await self._recvQueue.put(data)
         return await self._sendQueue.get()
 
@@ -512,8 +526,10 @@ class Poker:
 
             # first betting round
             await self._blinds()
+            if self.roomState == "stopped":
+                self.renewStateEvent.set()
+                return
             self.renewStateEvent.set()
-            await asyncio.sleep(0.2)
             assert self._bigBlindID is not None
             await self._singleRound(self._bigBlindID)
 
@@ -536,7 +552,7 @@ class Poker:
                 self._findWinner(), key=lambda x: x[0], reverse=True
             )
             self.renewStateEvent.set()
-            await asyncio.sleep(1)
+            await asyncio.sleep(0.2)
             if self.waitForSignals:
                 await self.continueEvent.wait()
                 self.continueEvent.clear()
@@ -548,7 +564,7 @@ class Poker:
 
             # give a moment to wait
             self.renewStateEvent.set()
-            await asyncio.sleep(3)
+            await asyncio.sleep(0.2)
             if self.waitForSignals:
                 await self.continueEvent.wait()
                 self.continueEvent.clear()
@@ -557,7 +573,8 @@ class Poker:
     async def _singleRound(self, after: UUID) -> None:
         # the player that starts is to the left of the big blind, i.e. three places left of the dealer
         assert self._bigBlindID is not None
-        assert self.playerCycle
+        if not self.playerCycle:
+            return
         seats = list(self.bank.keys())
         # left of the big bland preflop, otherwise left of dealer
         startPlayer = seats[(seats.index(after) + 1) % len(seats)]
@@ -568,10 +585,14 @@ class Poker:
         # at the start of the round, all players in the game owe a move
         self.actionsOwed = set(self.playerCycle) - self.allInPlayers
 
-        while self.actionsOwed and len(self.playerCycle) > 1:
+        while self.actionsOwed and self._bettingOpen():
             while self.playerCycle[0] not in self.actionsOwed:
                 self.playerCycle.rotate(-1)
             player = self.playerCycle[0]
+            await asyncio.sleep(0.2)
+            if self.waitForSignals:
+                await self.continueEvent.wait()
+                self.continueEvent.clear()
             self.nextTurnEvent.set()
             data = await self._recvQueue.get()
             try:
@@ -598,7 +619,11 @@ class Poker:
                     case "all in":
                         await self._allIn()
             except (PokerError, ValidationError) as e:
+                if isinstance(e, PokerError):
+                    self._fold()
+                    self.renewStateEvent.set()
                 await self._sendQueue.put({"type": "error", "errormessage": str(e)})
+                continue
                 # TODO: how do I get rid of this player?
                 # choice = "fold"
                 # self._fold()
@@ -616,16 +641,14 @@ class Poker:
             )
             # Only here the turn is *over*
             self.renewStateEvent.set()
-            await asyncio.sleep(0.2)
-            if self.waitForSignals:
-                await self.continueEvent.wait()
-                self.continueEvent.clear()
             self.turnNr += 1
-            if choice != "fold":
-                self.playerCycle.rotate(-1)
+            # if choice != "fold":
+            # self.playerCycle.rotate(-1)
 
     def _shuffle(self):
         self.genericState = []  # generic state is community cards
+
+        self.allInPlayers = set()
 
         # advance the dealer by one
         self.playerCycle.rotate(-self.playerCycle.index(self.currentDealer) - 1)
@@ -653,40 +676,29 @@ class Poker:
         self.popPlayer(player)
 
     async def _blinds(self):
-        # first determine the large and small blinds
-        self.playerCycle.rotate(-self.playerCycle.index(self.currentDealer))
-        if len(self.playerCycle) > 2:
-            self.playerCycle.rotate(-1)
-        smallBlind, bigBlind = self.playerCycle[0], self.playerCycle[1]
         if len(self.bank) < 2:
             # so someone has won, only one player left. End the game
             self.stop()
             return
 
+        # first determine the large and small blinds
+        self.playerCycle.rotate(-self.playerCycle.index(self.currentDealer))
+        if len(self.playerCycle) > 2:
+            self.playerCycle.rotate(-1)
+        smallBlind, bigBlind = self.playerCycle[0], self.playerCycle[1]
+
         self._bigBlindID = bigBlind
         self._smallBlindID = smallBlind
 
-        if (self._smallBlind) > self.bank[smallBlind]:
-            await self._sendQueue.put(
-                {
-                    "type": "error",
-                    "errormessage": "Insufficient funds for blind. You have gone bust.",
-                }
-            )
+        if self._smallBlind > self.bank[smallBlind]:
+            self.notices.append(f"{self.playerNames[smallBlind]} has gone bust.")
             self._bust(smallBlind)
-            # playercount has decreased so call again
             await self._blinds()
             return
 
-        if (self._bigBlind) > self.bank[bigBlind]:
-            await self._sendQueue.put(
-                {
-                    "type": "error",
-                    "errormessage": "Insufficient funds for blind. You have gone bust.",
-                }
-            )
+        if self._bigBlind > self.bank[bigBlind]:
+            self.notices.append(f"{self.playerNames[bigBlind]} has gone bust.")
             self._bust(bigBlind)
-            # playercount has decreased so call again
             await self._blinds()
             return
 
@@ -708,7 +720,10 @@ class Poker:
 
         # increase bet and decrease bank. Only legal if bank contains enough. Otherwise, fold.
         if self.bank[currentPlayer] < additionalBet:
-            raise PokerError("Insufficient funds to call. You have thus folded.")
+            # just go all in then
+            await self._allIn()
+            return
+            # raise PokerError("Insufficient funds to call. You have thus folded.")
         # now we know it is legal, do it
         self.bank[currentPlayer] -= additionalBet  # subtract from bank
         self.bets[currentPlayer] += additionalBet  # put in the new bet
@@ -747,15 +762,25 @@ class Poker:
         currentPlayer = self.playerCycle.popleft()
         self.actionsOwed.remove(currentPlayer)
         # also get rid of the hand
-        self.hands.pop(currentPlayer)
+        self.hands[currentPlayer] = None
 
     async def _allIn(self):
         # shortcut for just raising with all you have
-        bankAmount = self.bank[self.playerCycle[0]]
-        await self._raise(bankAmount)
-        # TODO: check if this makes sense
+        player = self.playerCycle[0]
+        bankAmount = self.bank[player]
+
+        # if insufficient funds, fold too
+        if bankAmount > self.bank[player]:
+            raise PokerError(
+                "The raise is lower than required. You have thus folded."
+            )
+
+        # sufficient funds and the amount to get to is legal, so we can safely raise
+        self.bank[player] = 0  # subtract from bank
+        self.bets[player] += bankAmount  # put in the new bet
+
         self.playerCycle.popleft()
-        self.allInPlayers.add(self.playerCycle[0])
+        self.allInPlayers.add(player)
 
     def _findWinner(self) -> list[tuple[int, str, UUID]]:
         scores: list[tuple[int, str, UUID]] = []
@@ -787,6 +812,13 @@ class Poker:
                 "Bets remained in the pot, though all players have had their payout."
             )
         return winnings
+
+    def _bettingOpen(self) -> bool:
+        if len(self.playerCycle) > 1:
+            return True
+        if not self.playerCycle or not self.allInPlayers:
+            return False
+        return self.bets[self.playerCycle[0]] < max(self.bets.values())
 
 
 # compile time verification
