@@ -37,6 +37,7 @@ class Message(BaseModel):
 # - make all class attributes an SQL thing
 # - del sometimes try to delete something that doesn't exist (playerCycle?)
 # - let kicking someone renew the state
+# - if someone has bank at zero and lost, kick them at once
 
 
 def cardToUnicode(card: str) -> str:
@@ -327,6 +328,7 @@ class Poker:
 
         self._smallBlind = 10
         self._bigBlind = 15
+        self._delay = 0.1
         self._smallBlindID: UUID | None = None
         self._bigBlindID: UUID | None = None
 
@@ -473,7 +475,9 @@ class Poker:
                 and playerID == self.playerCycle[0]
             ):  # if it is this players turn and there is no winner yet
                 border = "primary"
-            if hasattr(self, "playerCycle") and playerID not in self.playerCycle:
+            if playerID in self.allInPlayers:
+                badges.append({"type": "info", "text": "All in"})
+            elif hasattr(self, "playerCycle") and playerID not in self.playerCycle:
                 border = "dark"
                 badges.append({"type": "light", "text": "Folded"})
             if (
@@ -548,11 +552,12 @@ class Poker:
             await self._singleRound(self.currentDealer)
 
             # decide the winner
+            unsortedHands = self._findWinner()
             self._finalHands = sorted(
-                self._findWinner(), key=lambda x: x[0], reverse=True
+                unsortedHands, key=lambda x: x[0], reverse=True
             )
             self.renewStateEvent.set()
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(self._delay)
             if self.waitForSignals:
                 await self.continueEvent.wait()
                 self.continueEvent.clear()
@@ -564,7 +569,7 @@ class Poker:
 
             # give a moment to wait
             self.renewStateEvent.set()
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(self._delay)
             if self.waitForSignals:
                 await self.continueEvent.wait()
                 self.continueEvent.clear()
@@ -572,9 +577,9 @@ class Poker:
 
     async def _singleRound(self, after: UUID) -> None:
         # the player that starts is to the left of the big blind, i.e. three places left of the dealer
-        assert self._bigBlindID is not None
         if not self.playerCycle:
             return
+        assert self._bigBlindID is not None
         seats = list(self.bank.keys())
         # left of the big bland preflop, otherwise left of dealer
         startPlayer = seats[(seats.index(after) + 1) % len(seats)]
@@ -586,10 +591,13 @@ class Poker:
         self.actionsOwed = set(self.playerCycle) - self.allInPlayers
 
         while self.actionsOwed and self._bettingOpen():
+            self.actionsOwed &= set(self.playerCycle)
+            if not self.actionsOwed:
+                break
             while self.playerCycle[0] not in self.actionsOwed:
                 self.playerCycle.rotate(-1)
             player = self.playerCycle[0]
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(self._delay)
             if self.waitForSignals:
                 await self.continueEvent.wait()
                 self.continueEvent.clear()
