@@ -38,6 +38,8 @@ class Message(BaseModel):
 # - del sometimes try to delete something that doesn't exist (playerCycle?)
 # - let kicking someone renew the state
 # - if someone has bank at zero and lost, kick them at once
+# - see if message sending, receiving and parsing can be done assymetrically
+# - Allow players to request the possibility, like "try checking"
 
 
 def cardToUnicode(card: str) -> str:
@@ -328,7 +330,7 @@ class Poker:
 
         self._smallBlind = 10
         self._bigBlind = 15
-        self._delay = 0.1
+        self._delay = 0
         self._smallBlindID: UUID | None = None
         self._bigBlindID: UUID | None = None
 
@@ -368,7 +370,12 @@ class Poker:
         return self.playerCycle[0]
 
     def getStateForPlayers(self, player: UUID) -> dict[str, Any]:
-        return {"community": self.genericState, "hand": self.hands[player]}
+        return {
+            "community": self.genericState,
+            "hand": self.hands[player],
+            "bets": {self.playerNames[user]: self.bets[user] for user in self.bets},
+            "pot": sum(self.bets.values()),
+        }
 
     def start(self) -> None:
         if len(self.UUIDs) < self.minPlayers:
@@ -419,8 +426,10 @@ class Poker:
 
         self.winnings = None
 
-        del self.playerCycle
-        del self.currentDealer
+        if hasattr(self, "playerCycle"):
+            del self.playerCycle
+        if hasattr(self, "currentDealer"):
+            del self.currentDealer
 
         self.renewStateEvent.set()
 
